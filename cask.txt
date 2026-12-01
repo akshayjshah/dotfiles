@@ -1,0 +1,4 @@
+claude-code
+font-cascadia-code
+font-fira-code
+font-powerline-symbols
