@@ -35,10 +35,9 @@ setup: sys-pkg rust-pkg go-pkg ## Set up a development environment
 	$(info - [ ] Install Ghostty)
 	$(info - [ ] Install Docker Desktop)
 	$(info - [ ] Install Zoom)
-	$(info - [ ] Install Discord)
 	$(info - [ ] Install Slack)
-	$(info - [ ] Install Zulip)
 	$(info - [ ] Install Spotify)
+	$(info - [ ] Install Claude)
 	$(info - [ ] Run `gh auth login` to set up the Github CLI)
 
 .PHONY: update
