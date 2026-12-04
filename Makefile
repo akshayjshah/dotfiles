@@ -53,6 +53,7 @@ clean: $(BREW) ## Partially clean up installed resources
 
 .PHONY: sys-pkg
 sys-pkg: $(BREW)
+	$(BREW) trust --formula withered-magic/brew/starpls
 	$(BREW) bundle install --quiet
 
 .PHONY: rust-pkg

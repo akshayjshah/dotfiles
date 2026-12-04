@@ -157,8 +157,8 @@ fzf.setup({
 local ts_parsers = {
   'bash', 'css', 'diff', 'git_config', 'git_rebase', 'gitattributes', 'gitcommit',
   'gitignore', 'go', 'gomod', 'gosum', 'gowork', 'html', 'htmldjango', 'javascript',
-  'jinja', 'json', 'jsonnet', 'lua', 'markdown', 'markdown_inline', 'query', 'starlark',
-  'toml', 'tsx', 'typescript', 'vim', 'vimdoc', 'yaml',
+  'jinja', 'json', 'jsonnet', 'lua', 'make', 'markdown', 'markdown_inline', 'query',
+  'starlark', 'toml', 'tsx', 'typescript', 'vim', 'vimdoc', 'yaml',
 }
 vim.g.ts_parsers = ts_parsers -- so `make setup` can install and wait for them
 if vim.fn.executable('tree-sitter') == 1 then
