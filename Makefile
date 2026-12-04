@@ -7,64 +7,61 @@ MAKEFLAGS += --warn-undefined-variables
 MAKEFLAGS += --no-builtin-rules
 MAKEFLAGS += --no-print-directory
 
+# Apple's make is too old for .SHELLFLAGS. Bootstrap with it but use gmake afterwards.
+ifeq ($(filter undefine,$(.FEATURES)),)
+$(warning GNU Make $(MAKE_VERSION) ignores .SHELLFLAGS; use gmake once Homebrew is installed)
+endif
+
 export GOPATH := $(HOME)
+# Bootstrap with Homebrew's Go, but this controls the toolchain afterwards. Bump by hand.
 export GOTOOLCHAIN := go1.27.4+auto
+export HOMEBREW_BUNDLE_FILE := $(HOME)/Brewfile
+export PATH := /opt/homebrew/bin:$(HOME)/.cargo/bin:$(PATH)
 
 BREW := /opt/homebrew/bin/brew
-RUSTUP := .cargo/bin/rustup
-
-# Not managed:
-# - Ghostty
-# - Chrome
-# - 1Password
-# - Claude
-# - Obsidian
-# - Spotify
-# - Raycast
+RUSTUP := $(HOME)/.cargo/bin/rustup
 
 .PHONY: help
 help:
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "%-30s %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*## "}; {printf "%-12s %s\n", $$1, $$2}'
 
 .PHONY: setup
-setup: sys-pkg rust-pkg go-pkg ## Set up a development environment
-	@# Homebrew casks are not working reliably
-	$(info - [ ] Install Google Chrome)
-	$(info - [ ] Install 1Password)
-	$(info - [ ] Install Raycast)
-	$(info - [ ] Install Ghostty)
-	$(info - [ ] Install Docker Desktop)
-	$(info - [ ] Install Zoom)
-	$(info - [ ] Install Slack)
-	$(info - [ ] Install Spotify)
-	$(info - [ ] Install Claude)
-	$(info - [ ] Run `gh auth login` to set up the Github CLI)
+setup: sys-pkg rust-pkg go-pkg nvim-pkg ## Set up a development environment
+	@gh auth status &>/dev/null || echo '- [ ] Run `gh auth login` to set up the GitHub CLI'
 
 .PHONY: update
-update: ## Update all managed packages and tools
-	@# It's not worth sorting out which of these can run in parallel with
-	@# system package updates.
+update: $(BREW) ## Update all managed packages and tools
+	@# Ordering matters (brew before toolchains), so recurse instead of
+	@# expressing this as prerequisites.
 	$(BREW) update --quiet
 	$(BREW) upgrade --quiet
 	$(MAKE) go-pkg rust-pkg
-	nvim +PlugUpgrade +PlugUpdate +qa
+	nvim --headless +PlugUpgrade +PlugUpdate +qa
 	gh extension upgrade --all
 
 .PHONY: clean
 clean: $(BREW) ## Partially clean up installed resources
+	@# Lists (doesn't remove) packages missing from the Brewfile; add --force to remove.
+	$(BREW) bundle cleanup
+	$(BREW) autoremove
 	$(BREW) cleanup
-	nvim +PlugClean +qa
+	nvim --headless +PlugClean! +qa
 
 .PHONY: sys-pkg
-sys-pkg: $(BREW) $(RUSTUP)
-	$(BREW) install --quiet $$(cat brew.txt)
-	$(BREW) install --quiet $$(cat cask.txt)
+sys-pkg: $(BREW)
+	$(BREW) bundle install --quiet
+
+.PHONY: rust-pkg
+rust-pkg: sys-pkg $(RUSTUP)
 	$(RUSTUP) -q default stable
+	$(RUSTUP) -q update
+	$(RUSTUP) -q component add rust-analyzer rust-src
 
 .PHONY: go-pkg
 go-pkg: sys-pkg
-	go build -o bin/gofmt cmd/gofmt
-	@# From Go project.
+	@# The auto-downloaded toolchain's gofmt isn't on PATH, so build our own.
+	go build -o $(GOPATH)/bin/gofmt cmd/gofmt
+	@# From Go project. Multi-package installs must share a module.
 	go install golang.org/x/perf/cmd/benchstat@latest
 	go install golang.org/x/review/git-codereview@latest
 	go install \
@@ -75,13 +72,12 @@ go-pkg: sys-pkg
 	@# Third-party. Prefer Homebrew unless tools are tied to Go toolchain.
 	go install github.com/orlangure/gocovsh@latest
 
-.PHONY: rust-pkg
-rust-pkg: $(RUSTUP) sys-pkg
-	$(RUSTUP) -q update
-	$(RUSTUP) -q component add rust-analysis rust-analyzer rust-src
+.PHONY: nvim-pkg
+nvim-pkg: sys-pkg
+	nvim --headless +PlugInstall +qa
 
 $(BREW):
 	/bin/bash -c "$$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 
 $(RUSTUP):
-	curl https://sh.rustup.rs -sSf | sh
+	curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path
