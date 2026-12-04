@@ -10,11 +10,12 @@
 !.config/
 !.config/ghostty/
 !.config/ghostty/config
+!.config/git/
+!.config/git/ignore
 !.config/nvim/
 !.config/nvim/init.vim
 !.en_us.utf-8.add
 !.gitconfig
 !.gitignore
-!.gitignore_global
 !.tmux.conf
 !.zshrc
