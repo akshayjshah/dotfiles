@@ -45,40 +45,41 @@ vim.pack.add({
 ---------------------------------------------------------------------------
 local o = vim.opt
 
-o.background = 'dark'
-o.breakindent = true          -- soft-wrapped lines keep their indent
-o.expandtab = true            -- in insert mode, insert spaces instead of tabs
-o.fileformats = 'unix'        -- write out everything as a Unix file
-o.formatoptions = 'tcqjn'     -- see :help fo-table for details
-o.ignorecase = true
-o.inccommand = 'split'        -- live preview of :s, with off-screen matches in a split
-o.linebreak = true            -- soft-wrap only at reasonable points
-o.list = true                 -- show invisible characters
-o.listchars = { tab = '» ', trail = '·' }
-o.matchtime = 2               -- how many tenths of a second to blink
-o.mouse = 'a'
-o.number = true               -- absolute number on the current line...
-o.relativenumber = true       -- ...relative everywhere else
-o.scrolloff = 3
-o.shiftwidth = 4
-o.showbreak = '↪'
-o.showmatch = true            -- briefly jump to the matching bracket
-o.showmode = false            -- lualine shows the mode
-o.signcolumn = 'yes'          -- keep diagnostics from shifting text sideways
-o.smartcase = true            -- case-insensitive search unless pattern has capital
-o.softtabstop = 4
-o.spellfile = vim.fn.expand('~/.en_us.utf-8.add')
-o.spelllang = 'en_us'
-o.splitright = true
-o.swapfile = false
-o.tabstop = 4
-o.undofile = true             -- persistent undo
-o.updatetime = 250
-o.virtualedit = 'block'
-o.whichwrap = 'b,s,<,>,~,h,l,[,]'
+o.background = 'dark'                               -- pick colors for a dark terminal background
+o.breakindent = true                                -- soft-wrapped lines keep their indent
+o.expandtab = true                                  -- in insert mode, insert spaces instead of tabs
+o.fileformats = 'unix'                              -- write out everything as a Unix file
+o.formatoptions = 'tcqjn'                           -- see :help fo-table for details
+o.ignorecase = true                                 -- case-insensitive search (but see smartcase)
+o.inccommand = 'split'                              -- live preview of :s, with off-screen matches in a split
+o.linebreak = true                                  -- soft-wrap only at reasonable points
+o.list = true                                       -- show invisible characters
+o.listchars = { tab = '» ', trail = '·' }           -- show tabs as » and trailing spaces as ·
+o.matchtime = 2                                     -- how many tenths of a second to blink
+o.mouse = 'a'                                       -- enable the mouse in all modes
+o.number = true                                     -- absolute number on the current line...
+o.relativenumber = true                             -- ...relative everywhere else
+o.scrolloff = 3                                     -- keep 3 lines visible above and below the cursor
+o.shiftwidth = 4                                    -- indent by 4 columns with >>, << and autoindent
+o.showbreak = '↪'                                   -- mark the start of soft-wrapped continuation lines
+o.showmatch = true                                  -- briefly jump to the matching bracket
+o.showmode = false                                  -- lualine shows the mode
+o.signcolumn = 'yes'                                -- keep diagnostics from shifting text sideways
+o.smartcase = true                                  -- case-insensitive search unless pattern has capital
+o.softtabstop = 4                                   -- <Tab> and <BS> in insert mode move 4 columns
+o.spellfile = vim.fn.expand('~/.en_us.utf-8.add')   -- where zg saves words added to the dictionary
+o.spelllang = 'en_us'                               -- spell-check in US English
+o.splitright = true                                 -- vertical splits open to the right
+o.swapfile = false                                  -- don't write .swp files
+o.tabstop = 4                                       -- display tab characters 4 columns wide
+o.undofile = true                                   -- persistent undo
+o.updatetime = 250                                  -- ms of idle time before CursorHold fires
+o.virtualedit = 'block'                             -- in visual-block mode, allow the cursor past line ends
+o.whichwrap = 'b,s,<,>,~,h,l,[,]'                   -- let these motions wrap to the previous/next line
+-- Skip build output and compiled files in file-name completion.
 o.wildignore:append({ '*/dist', '*.o', '*.class', '*.pyc', '*.pyo' })
-o.wrap = true                 -- soft-wrap lines
-o.writebackup = false
+o.wrap = true                                       -- soft-wrap lines
+o.writebackup = false                               -- don't make a backup copy while saving
 
 -- Completion popup: shown automatically for LSP buffers (see LspAttach below).
 -- noselect means typing never gets hijacked by the menu.
@@ -532,6 +533,13 @@ function _G.__grep_operator(type)
   if text ~= '' then fzf.grep({ search = text, cwd = grep_cwd() }) end
 end
 
+-- `<leader>xa{motion}`: add the text covered by the motion to the spellfile,
+-- by reselecting it and running Vim's own visual-mode `zg`.
+function _G.__spellgood_operator(type)
+  local mode = ({ line = 'V', block = '\22' })[type] or 'v'
+  vim.cmd('normal! `[' .. mode .. '`]zg')
+end
+
 ---------------------------------------------------------------------------
 -- Keybindings
 ---------------------------------------------------------------------------
@@ -654,6 +662,12 @@ map('n', '<leader>tw', '<cmd>setlocal list!<cr>', { desc = 'Toggle whitespace' }
 -- Text: leader-x
 map('n', '<leader>xc', 'viw~', { desc = 'Toggle case of word' })
 map('n', '<leader>xC', 'viW~', { desc = 'Toggle case of WORD' })
+map('n', '<leader>xa', function()
+  vim.o.operatorfunc = 'v:lua.__spellgood_operator'
+  return 'g@'
+end, { expr = true, desc = 'Add to dictionary' })
+map('n', '<leader>xaa', 'zg', { desc = 'Add word to dictionary' })
+map('x', '<leader>xa', 'zg', { desc = 'Add to dictionary' })
 map('n', '<leader>xf', format_buffer, { desc = 'Format buffer' })
 map('n', '<leader>xs', 'vip:sort<cr>', { desc = 'Sort lines' })
 map('x', '<leader>xs', ':sort<cr>', { desc = 'Sort lines' })
