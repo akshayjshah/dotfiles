@@ -115,7 +115,6 @@ wk.setup({
 wk.add({
   { '<leader>b', group = 'buffers' },
   { '<leader>f', group = 'files' },
-  { '<leader>fe', group = 'config' },
   { '<leader>fy', group = 'yank path' },
   { '<leader>g', group = 'git' },
   { '<leader>h', group = 'help' },
@@ -556,7 +555,8 @@ map('n', '<leader>bm', '<cmd>messages<cr>', { desc = 'Show messages' })
 map('n', '<leader>ff', function() fzf.files({ cwd = grep_cwd() }) end, { desc = 'Find file' })
 map('n', '<leader>fF', fzf.files, { desc = 'Find file in cwd' })
 map('n', '<leader>fr', fzf.history, { desc = 'Recent files' })
-map('n', '<leader>fed', '<cmd>edit $MYVIMRC<cr>', { desc = 'Edit config' })
+map('n', '<leader>fe', function() fzf.files({ cwd = vim.fn.stdpath('config') }) end,
+  { desc = 'Find config file' })
 map('n', '<leader>fyy', function() yank_path({}) end, { desc = 'Yank path' })
 map('n', '<leader>fyl', function() yank_path({ line = true }) end, { desc = 'Yank path:line' })
 map('n', '<leader>fyn', function() yank_path({ name = true }) end, { desc = 'Yank file name' })
