@@ -1,7 +1,7 @@
--- Neovim configuration. Requires Neovim 0.12+ (uses the built-in vim.pack).
--- External tools (Homebrew): gopls, bash-language-server, lua-language-server,
+-- Built-in vim.pack requires Neovim 0.12+.
+-- Depends on external tools: gopls, bash-language-server, lua-language-server,
 -- yaml-language-server, vscode-langservers-extracted, tree-sitter-cli,
--- ripgrep, fzf, shfmt.
+-- ripgrep, fd, fzf, shellcheck, and shfmt.
 
 local map = vim.keymap.set
 local augroup = function(name) return vim.api.nvim_create_augroup(name, { clear = true }) end
@@ -10,7 +10,7 @@ local autocmd = vim.api.nvim_create_autocmd
 vim.g.mapleader = ' '
 vim.g.maplocalleader = ','
 
--- Load filetype plugins now, so the FileType autocmds below run *after*
+-- Load filetype plugins early so the FileType autocmds below run after
 -- Neovim's ftplugins and can override their indentation settings.
 vim.cmd('filetype plugin indent on')
 
@@ -37,6 +37,7 @@ vim.pack.add({
   'https://github.com/ibhagwan/fzf-lua',
   { src = 'https://github.com/nvim-treesitter/nvim-treesitter', version = 'main' },
   'https://github.com/neovim/nvim-lspconfig',
+  'https://github.com/folke/which-key.nvim',
 })
 
 ---------------------------------------------------------------------------
@@ -66,7 +67,6 @@ o.showmode = false            -- lualine shows the mode
 o.signcolumn = 'yes'          -- keep diagnostics from shifting text sideways
 o.smartcase = true            -- case-insensitive search unless pattern has capital
 o.softtabstop = 4
-o.spell = true
 o.spellfile = vim.fn.expand('~/.en_us.utf-8.add')
 o.spelllang = 'en_us'
 o.splitright = true
@@ -113,10 +113,41 @@ require('lualine').setup({
 ---------------------------------------------------------------------------
 require('nvim-surround').setup({})
 
+-- Spacemacs-style popup listing the next keys after <leader> and other prefixes.
+local wk = require('which-key')
+wk.setup({
+  icons = { mappings = false }, -- no icons beside labels; key glyphs stay
+})
+wk.add({
+  { '<leader>b', group = 'buffers' },
+  { '<leader>f', group = 'files' },
+  { '<leader>fe', group = 'config' },
+  { '<leader>fy', group = 'yank path' },
+  { '<leader>g', group = 'git' },
+  { '<leader>h', group = 'help' },
+  { '<leader>q', group = 'quit' },
+  { '<leader>r', group = 'repo' },
+  { '<leader>s', group = 'search/select' },
+  { '<leader>t', group = 'toggles' },
+  { '<leader>x', group = 'text' },
+})
+
 local fzf = require('fzf-lua')
 fzf.setup({
   -- Jump to an existing window if the buffer is already open.
   buffers = { actions = { ['enter'] = fzf.actions.buf_switch_or_edit } },
+  git = {
+    commits = {
+      actions = {
+        -- Show the commit in fugitive; checking it out moves to ctrl-o.
+        ['enter'] = function(selected)
+          local hash = (selected[1] or ''):gsub('\27%[[%d;]*m', ''):match('^%s*(%x+)')
+          if hash then vim.cmd.Gedit(hash) end
+        end,
+        ['ctrl-o'] = fzf.actions.git_checkout,
+      },
+    },
+  },
 })
 
 ---------------------------------------------------------------------------
@@ -304,11 +335,15 @@ autocmd({ 'FocusGained', 'BufEnter' }, {
   end,
 })
 
--- Hard-wrap prose only.
+-- Hard-wrap and spell-check prose. Commit messages get spelling only: git's
+-- ftplugin already wraps them at 72.
 autocmd('FileType', {
   group = augroup('prose'),
-  pattern = { 'text', 'markdown', 'mail', 'rst', 'asciidoc' },
-  callback = function() vim.bo.textwidth = 79 end,
+  pattern = { 'text', 'markdown', 'mail', 'rst', 'asciidoc', 'gitcommit' },
+  callback = function(ev)
+    if ev.match ~= 'gitcommit' then vim.bo.textwidth = 79 end
+    vim.opt_local.spell = true
+  end,
 })
 
 -- Two-space indentation. (.editorconfig files still take precedence.)
@@ -323,22 +358,29 @@ autocmd('FileType', {
   end,
 })
 
+-- Run shfmt over a buffer. Leaves the buffer alone and returns false plus
+-- shfmt's error on failure (e.g. a syntax error).
+local function shfmt_buffer(buf)
+  local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  local res = vim.system({ 'shfmt', '-i', '2', '-s' }, { stdin = table.concat(lines, '\n') .. '\n', text = true }):wait()
+  if res.code ~= 0 then return false, res.stderr end
+  local formatted = vim.split(res.stdout, '\n')
+  if formatted[#formatted] == '' then table.remove(formatted) end
+  if not vim.deep_equal(lines, formatted) then
+    local view = vim.fn.winsaveview()
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, formatted)
+    vim.fn.winrestview(view)
+  end
+  return true
+end
+
 -- Format shell scripts with shfmt on save; leave the buffer alone on errors.
 autocmd('BufWritePre', {
   group = augroup('shfmt'),
   pattern = '*',
   callback = function(ev)
     if vim.bo[ev.buf].filetype ~= 'sh' or vim.fn.executable('shfmt') == 0 then return end
-    local lines = vim.api.nvim_buf_get_lines(ev.buf, 0, -1, false)
-    local res = vim.system({ 'shfmt', '-i', '2', '-s' }, { stdin = table.concat(lines, '\n') .. '\n', text = true }):wait()
-    if res.code ~= 0 then return end
-    local formatted = vim.split(res.stdout, '\n')
-    if formatted[#formatted] == '' then table.remove(formatted) end
-    if not vim.deep_equal(lines, formatted) then
-      local view = vim.fn.winsaveview()
-      vim.api.nvim_buf_set_lines(ev.buf, 0, -1, false, formatted)
-      vim.fn.winrestview(view)
-    end
+    shfmt_buffer(ev.buf)
   end,
 })
 
@@ -372,10 +414,114 @@ local function sudo_write()
 end
 vim.api.nvim_create_user_command('SudoWrite', sudo_write, {})
 
--- Search from the current file's directory (what vim-grepper's dir=file did).
+-- Search from the current file's directory.
 local function grep_cwd()
   local dir = vim.fn.expand('%:p:h')
   return (vim.bo.buftype == '' and dir ~= '') and dir or vim.fn.getcwd()
+end
+
+-- Search from the root of the current file's git repo, else the working directory.
+local function grep_repo()
+  fzf.live_grep({ cwd = vim.fs.root(grep_cwd(), '.git') or vim.fn.getcwd() })
+end
+
+-- Copy the current file's path to the system clipboard. `relative` makes it
+-- relative to the git repo root (absolute outside a repo); `line` appends :N.
+local function yank_path(opts)
+  local file = vim.fn.expand('%:p')
+  if file == '' then return vim.notify('Buffer has no file name', vim.log.levels.WARN) end
+  local text = file
+  if opts.name then
+    text = vim.fs.basename(file)
+  elseif opts.relative then
+    local root = vim.fs.root(file, '.git')
+    if root then text = vim.fs.relpath(root, file) or file end
+  end
+  if opts.line then text = text .. ':' .. vim.fn.line('.') end
+  vim.fn.setreg('+', text)
+  vim.notify('Yanked ' .. text)
+end
+
+-- Format the current buffer with the same tools used on save: gopls (imports,
+-- then formatting) for Go, shfmt for shell scripts, otherwise any attached
+-- language server that can format.
+local function format_buffer()
+  local buf = vim.api.nvim_get_current_buf()
+  local ft = vim.bo[buf].filetype
+  local ok, err
+  if ft == 'sh' then
+    if vim.fn.executable('shfmt') == 0 then
+      return vim.notify('shfmt not found; run `brew install shfmt`', vim.log.levels.WARN)
+    end
+    ok, err = shfmt_buffer(buf)
+  else
+    local gopls = vim.lsp.get_clients({ bufnr = buf, name = 'gopls' })[1]
+    if gopls then
+      ok, err = pcall(go_organize_and_format, gopls, buf)
+    elseif #vim.lsp.get_clients({ bufnr = buf, method = 'textDocument/formatting' }) > 0 then
+      ok, err = pcall(vim.lsp.buf.format, { bufnr = buf, async = false, timeout_ms = 2000 })
+    else
+      local what = ft ~= '' and ft .. ' buffers' or 'this buffer'
+      return vim.notify('No formatter for ' .. what, vim.log.levels.WARN)
+    end
+  end
+  if not ok then
+    vim.notify('Format failed: ' .. vim.trim(tostring(err or '')), vim.log.levels.ERROR)
+  end
+end
+
+-- Rename (or move) the current file on disk and keep editing it under the new
+-- name. Refuses with unsaved changes, so the file on disk is what moves.
+local function rename_file()
+  local old = vim.fn.expand('%:p')
+  if old == '' or vim.bo.buftype ~= '' then
+    return vim.notify('Buffer has no file to rename', vim.log.levels.WARN)
+  end
+  if vim.bo.modified then
+    return vim.notify('Save or revert the buffer before renaming', vim.log.levels.WARN)
+  end
+  vim.ui.input({ prompt = 'Rename to: ', default = old, completion = 'file' }, function(new)
+    if not new or new == '' then return end
+    new = vim.fn.fnamemodify(vim.fn.expand(new), ':p')
+    if new == old then return end
+    if vim.uv.fs_stat(new) then
+      return vim.notify(new .. ' already exists', vim.log.levels.ERROR)
+    end
+    vim.fn.mkdir(vim.fs.dirname(new), 'p')
+    if vim.fn.rename(old, new) ~= 0 then
+      return vim.notify('Could not rename ' .. old, vim.log.levels.ERROR)
+    end
+    local buf = vim.api.nvim_get_current_buf()
+    vim.api.nvim_buf_set_name(buf, new)
+    vim.cmd('edit!') -- re-read under the new name, so filetype and LSP follow
+    local stale = vim.fn.bufnr(old)
+    if stale ~= -1 and stale ~= buf then vim.api.nvim_buf_delete(stale, { force = true }) end
+    vim.notify('Renamed to ' .. new)
+  end)
+end
+
+-- Delete the current file (to the macOS Trash when `trash` exists, otherwise
+-- permanently) and close its buffer, after confirming.
+local function delete_file()
+  local file = vim.fn.expand('%:p')
+  if file == '' or vim.bo.buftype ~= '' or not vim.uv.fs_stat(file) then
+    return vim.notify('Buffer has no file on disk', vim.log.levels.WARN)
+  end
+  local has_trash = vim.fn.executable('trash') == 1
+  local how = has_trash and 'Move to Trash' or 'Permanently delete'
+  if vim.fn.confirm(how .. ' ' .. file .. '?', '&Yes\n&No', 2) ~= 1 then return end
+  local ok, err
+  if has_trash then
+    local res = vim.system({ 'trash', file }, { text = true }):wait()
+    ok, err = res.code == 0, res.stderr
+  else
+    ok, err = os.remove(file)
+  end
+  if not ok then
+    return vim.notify('Could not delete ' .. file .. ': ' .. (err or ''), vim.log.levels.ERROR)
+  end
+  vim.api.nvim_buf_delete(0, { force = true })
+  vim.notify((has_trash and 'Moved to Trash: ' or 'Deleted ') .. file)
 end
 
 -- `gs{motion}`: grep for the text covered by the motion.
@@ -418,10 +564,10 @@ map('n', '<C-c>', dwm.new, { desc = 'DWM: new window' })
 map('n', '<C-x>', dwm.close, { desc = 'DWM: close window' })
 
 -- Yank and paste operations preceded by <leader> use the system clipboard.
-map({ 'n', 'v' }, '<leader>y', '"+y')
-map('n', '<leader>Y', '"+yg_')
-map({ 'n', 'v' }, '<leader>p', '"+p')
-map({ 'n', 'v' }, '<leader>P', '"+P')
+map({ 'n', 'v' }, '<leader>y', '"+y', { desc = 'Yank to clipboard' })
+map('n', '<leader>Y', '"+yg_', { desc = 'Yank rest of line to clipboard' })
+map({ 'n', 'v' }, '<leader>p', '"+p', { desc = 'Paste from clipboard' })
+map({ 'n', 'v' }, '<leader>P', '"+P', { desc = 'Paste before from clipboard' })
 
 -- Sudo, then write.
 map('c', 'w!!', 'SudoWrite')
@@ -436,37 +582,84 @@ map('x', 'gs', function() fzf.grep_visual({ cwd = grep_cwd() }) end, { desc = 'G
 ---------------------------------------------------------------------------
 -- Spacemacs-Style Commands
 ---------------------------------------------------------------------------
+-- Top level
+map('n', '<leader><space>', fzf.commands, { desc = 'Search commands' })
+map('n', '<leader><tab>', '<C-^>', { desc = 'Alternate buffer' })
+
 -- Buffers: leader-b
-map('n', '<leader>bb', fzf.buffers)
+map('n', '<leader>ba', '<C-^>', { desc = 'Alternate buffer' })
+map('n', '<leader>bb', fzf.buffers, { desc = 'Switch buffer' })
+map('n', '<leader>bd', '<cmd>bdelete<cr>', { desc = 'Close buffer' })
+map('n', '<leader>bR', '<cmd>edit!<cr>', { desc = 'Revert buffer' })
+map('n', '<leader>bY', '<cmd>%yank +<cr>', { desc = 'Yank buffer to clipboard' })
+map('n', '<leader>bn', '<cmd>bnext<cr>', { desc = 'Next buffer' })
+map('n', '<leader>bp', '<cmd>bprevious<cr>', { desc = 'Previous buffer' })
+map('n', '<leader>bm', '<cmd>messages<cr>', { desc = 'Show messages' })
 
 -- Files: leader-f
-map('n', '<leader>ff', fzf.files)
-map('n', '<leader>fp', fzf.git_files)
-map('n', '<leader>fh', fzf.history)
-map('n', '<leader>fv', '<cmd>edit $MYVIMRC<cr>')
-map('n', '<leader>fs', '<cmd>restart<cr>')
+map('n', '<leader>ff', function() fzf.files({ cwd = grep_cwd() }) end, { desc = 'Find file' })
+map('n', '<leader>fF', fzf.files, { desc = 'Find file in cwd' })
+map('n', '<leader>fr', fzf.history, { desc = 'Recent files' })
+map('n', '<leader>fed', '<cmd>edit $MYVIMRC<cr>', { desc = 'Edit config' })
+map('n', '<leader>fyy', function() yank_path({}) end, { desc = 'Yank path' })
+map('n', '<leader>fyl', function() yank_path({ line = true }) end, { desc = 'Yank path:line' })
+map('n', '<leader>fyn', function() yank_path({ name = true }) end, { desc = 'Yank file name' })
+map('n', '<leader>fyY', function() yank_path({ relative = true }) end, { desc = 'Yank repo path' })
+map('n', '<leader>fyL', function() yank_path({ relative = true, line = true }) end,
+  { desc = 'Yank repo path:line' })
+map('n', '<leader>fR', rename_file, { desc = 'Rename file' })
+map('n', '<leader>fD', delete_file, { desc = 'Delete file' })
 
 -- Git: leader-g
-map('n', '<leader>gc', fzf.git_commits)
+map('n', '<leader>gc', fzf.git_commits, { desc = 'Browse commits' })
+map('n', '<leader>gb', '<cmd>Git blame<cr>', { desc = 'Git blame' })
+map('n', '<leader>gd', '<cmd>Gdiffsplit<cr>', { desc = 'Git diff' })
+map('n', '<leader>gl', fzf.git_bcommits, { desc = 'Browse file commits' })
+map('n', '<leader>gs', '<cmd>Git<cr>', { desc = 'Git status' })
 
 -- Help: leader-h
-map('n', '<leader>hh', fzf.helptags)
-map('n', '<leader>hk', fzf.keymaps)
-map('n', '<leader>hc', fzf.commands)
+map('n', '<leader>hh', fzf.helptags, { desc = 'Search help' })
+map('n', '<leader>hk', fzf.keymaps, { desc = 'Search keymaps' })
+map('n', '<leader>hc', fzf.commands, { desc = 'Search commands' })
+map('n', '<leader>hn', '<cmd>help news<cr>', { desc = 'Neovim news' })
+map('n', '<leader>ho', fzf.nvim_options, { desc = 'Search options' })
+map('n', '<leader>hH', fzf.highlights, { desc = 'Search highlights' })
 
--- Misc: leader-m
-map('n', '<leader>mc', 'viw~', { desc = 'Toggle case of word' })
-map('n', '<leader>mC', 'viW~', { desc = 'Toggle case of WORD' })
+-- Quit: leader-q
+map('n', '<leader>ql', '<cmd>lsp restart<cr>', { desc = 'Restart language server' })
+map('n', '<leader>qr', '<cmd>restart<cr>', { desc = 'Restart Neovim' })
+
+-- Repo: leader-r
+map('n', '<leader>rf', fzf.git_files, { desc = 'Find file' })
+map('n', '<leader>rs', grep_repo, { desc = 'Search repo' })
 
 -- Search/Select: leader-s
-map('n', '<leader>ss', function() fzf.live_grep({ cwd = grep_cwd() }) end)
-map('n', '<leader>sb', fzf.blines)
-map('n', '<leader>sr', fzf.resume)
-map('n', '<leader>sw', strip_trailing_whitespace)
+map('n', '<leader>sd', function() fzf.live_grep({ cwd = grep_cwd() }) end, { desc = 'Search directory' })
+map('n', '<leader>ss', fzf.blines, { desc = 'Search buffer' })
+map('n', '<leader>sb', fzf.lines, { desc = 'Search open buffers' })
+map('n', '<leader>sc', '<cmd>nohlsearch<cr>', { desc = 'Clear highlights' })
+map('n', '<leader>sl', fzf.resume, { desc = 'Resume last search' })
+map('n', '<leader>sr', grep_repo, { desc = 'Search repo' })
 map('n', '<leader>sv', 'V`]', { desc = 'Select just-pasted lines' })
 
 -- Toggles: leader-t
-map('n', '<leader>ts', '<cmd>setlocal spell!<cr>')
+map('n', '<leader>tl', '<cmd>setlocal wrap!<cr>', { desc = 'Toggle wrap' })
+map('n', '<leader>tn', function()
+  local on = not vim.wo.number
+  vim.wo.number, vim.wo.relativenumber = on, on
+end, { desc = 'Toggle line numbers' })
+map('n', '<leader>tS', '<cmd>setlocal spell!<cr>', { desc = 'Toggle spelling' })
+map('n', '<leader>tw', '<cmd>setlocal list!<cr>', { desc = 'Toggle whitespace' })
+
+-- Text: leader-x
+map('n', '<leader>xc', 'viw~', { desc = 'Toggle case of word' })
+map('n', '<leader>xC', 'viW~', { desc = 'Toggle case of WORD' })
+map('n', '<leader>xf', format_buffer, { desc = 'Format buffer' })
+map('n', '<leader>xs', 'vip:sort<cr>', { desc = 'Sort lines' })
+map('x', '<leader>xs', ':sort<cr>', { desc = 'Sort lines' })
+map('n', '<leader>xu', 'vip:sort u<cr>', { desc = 'Sort unique lines' })
+map('x', '<leader>xu', ':sort u<cr>', { desc = 'Sort unique lines' })
+map('n', '<leader>xw', strip_trailing_whitespace, { desc = 'Strip whitespace' })
 
 ---------------------------------------------------------------------------
 -- Go (replaces vim-go)
@@ -583,6 +776,17 @@ autocmd('FileType', {
     local function lmap(lhs, rhs, desc)
       map('n', '<localleader>' .. lhs, rhs, { buffer = ev.buf, desc = desc })
     end
+
+    wk.add({
+      buffer = ev.buf,
+      { '<localleader>b', group = 'build' },
+      { '<localleader>f', group = 'files' },
+      { '<localleader>g', group = 'definitions' },
+      { '<localleader>l', group = 'lint' },
+      { '<localleader>r', group = 'refactor' },
+      { '<localleader>s', group = 'search' },
+      { '<localleader>t', group = 'test' },
+    })
 
     -- Build: b
     lmap('bb', go.build, 'Go: build / compile tests')
