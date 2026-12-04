@@ -30,6 +30,10 @@ help:
 .PHONY: setup
 setup: sys-pkg rust-pkg go-pkg nvim-pkg nu-cfg ## Set up a development environment
 	@gh auth status &>/dev/null || echo 'Run `gh auth login` to set up the GitHub CLI'
+	@# Rex: Settings > Terminal > Typography, set Cascadia Code 16
+	@# Rex: Settings > Terminal, set shell to /opt/homebrew/bin/nu
+	@# Rex: Settings > Themes > Import Theme, get Nord and Nord Light from Ghostty
+	@# Chrome: https://chromewebstore.google.com/detail/nord/abehfkkfjlplnjadfcjiflnejblfmmpj?hl=en
 
 .PHONY: update
 update: $(BREW) ## Update all managed packages and tools
@@ -57,9 +61,6 @@ clean: $(BREW) ## Partially clean up installed resources
 sys-pkg: $(BREW)
 	$(BREW) trust --formula withered-magic/brew/starpls
 	$(BREW) bundle install --quiet
-	@# Rex: Settings > Terminal > Typography, set Cascadia Code 16
-	@# Rex: Settings > Terminal, set shell to /opt/homebrew/bin/nu
-	@# Rex: Settings > Themes > Import Theme, get Nord and Nord Light from Ghostty
 
 .PHONY: rust-pkg
 rust-pkg: sys-pkg $(RUSTUP)
