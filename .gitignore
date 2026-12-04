@@ -11,6 +11,9 @@
 !.config/ghostty/config
 !.config/git/
 !.config/git/ignore
+!.config/nushell/
+!.config/nushell/config.nu
+!.config/nushell/env.nu
 !.config/nvim/
 !.config/nvim/init.lua
 !.config/nvim/lua/

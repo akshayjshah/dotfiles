@@ -4,6 +4,7 @@ tap "withered-magic/brew"        # Third-party tap; provides starpls
 # Formulae
 brew "bash"                      # Bash 5.x; macOS ships 3.2 from 2007
 brew "bash-language-server"      # Bash language server for Neovim
+brew "bat"                       # cat, but fancy (for television)
 brew "btop"                      # Monitors CPU, memory, disk, network and processes
 brew "buf"                       # Protobuf linting, breaking-change checks, code generation, BSR client
 brew "buildifier"                # Formatter for Bazel BUILD and .bzl files

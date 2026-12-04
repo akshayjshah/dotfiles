@@ -15,5 +15,5 @@ git remote add origin https://github.com/akshayjshah/dotfiles.git
 git fetch
 git reset --mixed origin/main
 make sys-pkg
-gmake setup
+make setup
 ```

@@ -87,7 +87,7 @@ if has brew; then
     BREW_PREFIX=$(brew --prefix)
 fi
 [[ -d /usr/local/sbin ]] && addpath '/usr/local/sbin'
-[[ -d "$BREW_PREFIX"/opt/coreutils/libexec/gnubin ]] && addpath "$BREW_PREFIX/opt/make/libexec/gnubin"
+[[ -d "$BREW_PREFIX"/opt/coreutils/libexec/gnubin ]] && addpath "$BREW_PREFIX/opt/coreutils/libexec/gnubin"
 [[ -d "$BREW_PREFIX"/share/google-cloud-sdk ]] && source "$BREW_PREFIX"/share/google-cloud-sdk/{completion,path}.zsh.inc
 [[ -d /opt/homebrew ]] && addpath '/opt/homebrew/bin' \
     && addpath '/opt/homebrew/sbin' \
@@ -109,13 +109,6 @@ if has nvim; then
 	alias vimdiff="nvim -d"
 	export EDITOR="nvim"
 fi
-
-#######################################
-# Go
-#######################################
-export GOPATH=$HOME
-export GOTOOLCHAIN=go1.23.2+auto
-export GOTELEMETRY=on
 
 #######################################
 # Node.js (reluctantly)
