@@ -57,6 +57,7 @@ cask "ghostty"                   # GPU-accelerated terminal with native macOS UI
 cask "google-chrome"             # Web browser
 cask "obsidian"                  # Markdown notes on top of a local folder
 cask "orbstack"                  # Fast Docker and Linux VM runtime for macOS; includes docker, buildx, compose
+cask "rex-app"                   # Terminal multiplexer from Superlogical (Mitchell Hashimoto)
 cask "slack"                     # Team chat
 cask "spotify"                   # Music streaming
 cask "claude-code"               # Claude Code, Anthropic's AI coding assistant for the terminal
