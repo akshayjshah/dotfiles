@@ -1,7 +1,7 @@
 -- Built-in vim.pack requires Neovim 0.12+.
 -- Depends on external tools: gopls, bash-language-server, lua-language-server,
--- yaml-language-server, vscode-langservers-extracted, tree-sitter-cli,
--- ripgrep, fd, fzf, shellcheck, and shfmt.
+-- yaml-language-server, vscode-langservers-extracted, starpls, tree-sitter-cli,
+-- ripgrep, fd, fzf, buildifier, shellcheck, and shfmt.
 
 local map = vim.keymap.set
 local augroup = function(name) return vim.api.nvim_create_augroup(name, { clear = true }) end
@@ -157,8 +157,8 @@ fzf.setup({
 local ts_parsers = {
   'bash', 'css', 'diff', 'git_config', 'git_rebase', 'gitattributes', 'gitcommit',
   'gitignore', 'go', 'gomod', 'gosum', 'gowork', 'html', 'htmldjango', 'javascript',
-  'jinja', 'json', 'jsonnet', 'lua', 'markdown', 'markdown_inline', 'query', 'toml',
-  'tsx', 'typescript', 'vim', 'vimdoc', 'yaml',
+  'jinja', 'json', 'jsonnet', 'lua', 'markdown', 'markdown_inline', 'query', 'starlark',
+  'toml', 'tsx', 'typescript', 'vim', 'vimdoc', 'yaml',
 }
 vim.g.ts_parsers = ts_parsers -- so `make setup` can install and wait for them
 if vim.fn.executable('tree-sitter') == 1 then
@@ -182,6 +182,17 @@ autocmd('FileType', {
 ---------------------------------------------------------------------------
 vim.lsp.config('gopls', {
   settings = { gopls = { staticcheck = true } },
+  -- Keep gopls out of Bazel's bazel-* output symlinks, which hold whole build
+  -- trees. gopls can't glob them, so list the ones in this workspace's root.
+  before_init = function(_, config)
+    local filters = { '-**/node_modules' } -- gopls's default, which this replaces
+    if config.root_dir then
+      for name, kind in vim.fs.dir(config.root_dir) do
+        if kind == 'link' and name:match('^bazel%-') then table.insert(filters, '-' .. name) end
+      end
+    end
+    config.settings.gopls.directoryFilters = filters
+  end,
 })
 vim.lsp.config('lua_ls', {
   settings = {
@@ -191,7 +202,7 @@ vim.lsp.config('lua_ls', {
     },
   },
 })
-vim.lsp.enable({ 'gopls', 'bashls', 'lua_ls', 'yamlls', 'jsonls', 'html', 'cssls' })
+vim.lsp.enable({ 'gopls', 'bashls', 'lua_ls', 'yamlls', 'jsonls', 'html', 'cssls', 'starpls' })
 
 -- Organize imports, then format: the gopls equivalent of goimports.
 local function go_organize_and_format(client, buf)
@@ -359,11 +370,19 @@ autocmd('FileType', {
   end,
 })
 
--- Run shfmt over a buffer. Leaves the buffer alone and returns false plus
--- shfmt's error on failure (e.g. a syntax error).
-local function shfmt_buffer(buf)
+-- Command-line formatters by filetype, used on save and by <leader>xf.
+-- buildifier needs the file's path to tell BUILD files from .bzl files.
+local formatters = {
+  sh = function() return { 'shfmt', '-i', '2', '-s' } end,
+  bzl = function(buf) return { 'buildifier', '-path', vim.api.nvim_buf_get_name(buf) } end,
+}
+
+-- Pipe a buffer through its filetype's formatter. Leaves the buffer alone and
+-- returns false plus the tool's error on failure (e.g. a syntax error).
+local function pipe_format(buf)
+  local cmd = formatters[vim.bo[buf].filetype](buf)
   local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-  local res = vim.system({ 'shfmt', '-i', '2', '-s' }, { stdin = table.concat(lines, '\n') .. '\n', text = true }):wait()
+  local res = vim.system(cmd, { stdin = table.concat(lines, '\n') .. '\n', text = true }):wait()
   if res.code ~= 0 then return false, res.stderr end
   local formatted = vim.split(res.stdout, '\n')
   if formatted[#formatted] == '' then table.remove(formatted) end
@@ -375,13 +394,14 @@ local function shfmt_buffer(buf)
   return true
 end
 
--- Format shell scripts with shfmt on save; leave the buffer alone on errors.
+-- Format shell scripts and Bazel files on save, if the tool is installed;
+-- leave the buffer alone on errors.
 autocmd('BufWritePre', {
-  group = augroup('shfmt'),
+  group = augroup('format_on_save'),
   pattern = '*',
   callback = function(ev)
-    if vim.bo[ev.buf].filetype ~= 'sh' or vim.fn.executable('shfmt') == 0 then return end
-    shfmt_buffer(ev.buf)
+    local formatter = formatters[vim.bo[ev.buf].filetype]
+    if formatter and vim.fn.executable(formatter(ev.buf)[1]) == 1 then pipe_format(ev.buf) end
   end,
 })
 
@@ -444,17 +464,18 @@ local function yank_path(opts)
 end
 
 -- Format the current buffer with the same tools used on save: gopls (imports,
--- then formatting) for Go, shfmt for shell scripts, otherwise any attached
--- language server that can format.
+-- then formatting) for Go, shfmt for shell scripts, buildifier for Bazel files,
+-- otherwise any attached language server that can format.
 local function format_buffer()
   local buf = vim.api.nvim_get_current_buf()
   local ft = vim.bo[buf].filetype
   local ok, err
-  if ft == 'sh' then
-    if vim.fn.executable('shfmt') == 0 then
-      return vim.notify('shfmt not found; run `brew install shfmt`', vim.log.levels.WARN)
+  if formatters[ft] then
+    local tool = formatters[ft](buf)[1]
+    if vim.fn.executable(tool) == 0 then
+      return vim.notify(tool .. ' not found; run `brew install ' .. tool .. '`', vim.log.levels.WARN)
     end
-    ok, err = shfmt_buffer(buf)
+    ok, err = pipe_format(buf)
   else
     local gopls = vim.lsp.get_clients({ bufnr = buf, name = 'gopls' })[1]
     if gopls then

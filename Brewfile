@@ -1,8 +1,12 @@
+# Taps
+tap "withered-magic/brew"        # Third-party tap; provides starpls
+
 # Formulae
 brew "bash"                      # Bash 5.x; macOS ships 3.2 from 2007
 brew "bash-language-server"      # Bash language server for Neovim
 brew "btop"                      # Monitors CPU, memory, disk, network and processes
 brew "buf"                       # Protobuf linting, breaking-change checks, code generation, BSR client
+brew "buildifier"                # Formatter for Bazel BUILD and .bzl files
 brew "coreutils"                 # GNU core utilities (ls, date, stat, ...), g-prefixed
 brew "curl"                      # HTTP client; newer than the system curl
 brew "dos2unix"                  # Converts line endings between CRLF and LF
@@ -32,6 +36,7 @@ brew "sd"                        # Simpler find-and-replace than sed
 brew "shellcheck"                # Linter for shell scripts
 brew "shfmt"                     # Formatter for shell scripts
 brew "sqlite"                    # SQLite command line; newer than the system version
+brew "withered-magic/brew/starpls" # Starlark language server for Neovim (Bazel files)
 brew "starship"                  # Fast prompt that works in any shell
 brew "television"                # Fuzzy finder in the terminal with preview panes
 brew "tree"                      # Shows directory trees
