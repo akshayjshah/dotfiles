@@ -36,16 +36,20 @@ update: $(BREW) ## Update all managed packages and tools
 	$(BREW) update --quiet
 	$(BREW) upgrade --quiet
 	$(MAKE) go-pkg rust-pkg
-	nvim --headless +PlugUpgrade +PlugUpdate +qa
+	@# Apply plugin updates w/o review and rewrite nvim-pack-lock.json.
+	nvim --headless -c 'lua vim.pack.update(nil, { force = true })' +qa
+	@# Fail the target if the nvim-treesitter install fails.
+	nvim --headless -c "lua if not require('nvim-treesitter').update():wait(300000) then vim.cmd.cquit() end" +qa
 	gh extension upgrade --all
 
 .PHONY: clean
 clean: $(BREW) ## Partially clean up installed resources
-	@# Lists (doesn't remove) packages missing from the Brewfile; add --force to remove.
+	@# List packages missing from the Brewfile; add --force to remove.
 	$(BREW) bundle cleanup
 	$(BREW) autoremove
 	$(BREW) cleanup
-	nvim --headless +PlugClean! +qa
+	@# Delete plugins that init.lua no longer loads.
+	nvim --headless -c 'lua vim.pack.del(vim.iter(vim.pack.get()):filter(function(p) return not p.active end):map(function(p) return p.spec.name end):totable())' +qa
 
 .PHONY: sys-pkg
 sys-pkg: $(BREW)
@@ -74,7 +78,9 @@ go-pkg: sys-pkg
 
 .PHONY: nvim-pkg
 nvim-pkg: sys-pkg
-	nvim --headless +PlugInstall +qa
+	@# Starting Neovim installs missing plugins at the revisions in
+	@# nvim-pack-lock.json; then wait for the Tree-sitter parsers to build.
+	nvim --headless -c "lua if not require('nvim-treesitter').install(vim.g.ts_parsers):wait(300000) then vim.cmd.cquit() end" +qa
 
 $(BREW):
 	/bin/bash -c "$$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"

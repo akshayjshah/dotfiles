@@ -1,5 +1,6 @@
 # Formulae
 brew "bash"                      # Bash 5.x; macOS ships 3.2 from 2007
+brew "bash-language-server"      # Bash language server for Neovim
 brew "btop"                      # Monitors CPU, memory, disk, network and processes
 brew "buf"                       # Protobuf linting, breaking-change checks, code generation, BSR client
 brew "coreutils"                 # GNU core utilities (ls, date, stat, ...), g-prefixed
@@ -19,6 +20,7 @@ brew "go"                        # Go toolchain
 brew "graphviz"                  # Renders dot graphs; go tool pprof needs it
 brew "imagemagick"               # Converts and edits images
 brew "lazygit"                   # Terminal interface for staging, committing, rebasing and branches
+brew "lua-language-server"       # Lua language server for Neovim
 brew "make"                      # GNU Make 4.x, installed as gmake; macOS ships 3.81
 brew "mas"                       # Mac App Store command-line tool; needed for the mas entries below
 brew "node"                      # Node.js runtime
@@ -33,8 +35,11 @@ brew "sqlite"                    # SQLite command line; newer than the system ve
 brew "starship"                  # Fast prompt that works in any shell
 brew "television"                # Fuzzy finder in the terminal with preview panes
 brew "tree"                      # Shows directory trees
+brew "tree-sitter-cli"           # Builds Tree-sitter parsers; nvim-treesitter needs it
 brew "uv"                        # Python versions, virtualenvs, packages and tools
+brew "vscode-langservers-extracted" # HTML, CSS and JSON language servers for Neovim
 brew "wrangler"                  # Cloudflare Workers command-line tool
+brew "yaml-language-server"      # YAML language server for Neovim
 brew "yazi"                      # Fast terminal file manager with previews
 brew "yt-dlp"                    # Downloads video and audio from YouTube and other sites
 brew "zsh"                       # Z shell; newer than the system version
