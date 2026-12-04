@@ -1,0 +1,4 @@
+-- Makefiles.
+return {
+  parsers = { 'make' },
+}

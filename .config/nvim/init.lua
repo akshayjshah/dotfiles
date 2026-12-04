@@ -91,13 +91,6 @@ o.completeopt = { 'menuone', 'noselect', 'popup', 'fuzzy' }
 require('nord').setup({})
 vim.cmd.colorscheme('nord')
 
-local function coverage_highlights()
-  vim.api.nvim_set_hl(0, 'GoCoverageCovered', { link = 'DiagnosticOk', default = true })
-  vim.api.nvim_set_hl(0, 'GoCoverageUncovered', { link = 'DiagnosticError', default = true })
-end
-coverage_highlights()
-autocmd('ColorScheme', { group = augroup('coverage_colors'), callback = coverage_highlights })
-
 require('lualine').setup({
   options = { theme = 'nord' },
   sections = {
@@ -152,17 +145,17 @@ fzf.setup({
 })
 
 ---------------------------------------------------------------------------
+-- Languages: parsers, language servers, indentation, formatters and
+-- filetype-specific setup all live in lua/langs/<language>.lua.
+---------------------------------------------------------------------------
+local langs = require('langs')
+langs.setup()
+
+---------------------------------------------------------------------------
 -- Tree-sitter
 ---------------------------------------------------------------------------
-local ts_parsers = {
-  'bash', 'css', 'diff', 'git_config', 'git_rebase', 'gitattributes', 'gitcommit',
-  'gitignore', 'go', 'gomod', 'gosum', 'gowork', 'html', 'htmldjango', 'javascript',
-  'jinja', 'json', 'jsonnet', 'lua', 'make', 'markdown', 'markdown_inline', 'query',
-  'starlark', 'toml', 'tsx', 'typescript', 'vim', 'vimdoc', 'yaml',
-}
-vim.g.ts_parsers = ts_parsers -- so `make setup` can install and wait for them
 if vim.fn.executable('tree-sitter') == 1 then
-  require('nvim-treesitter').install(ts_parsers) -- no-op for installed parsers
+  require('nvim-treesitter').install(langs.parsers()) -- no-op for installed parsers
 else
   vim.schedule(function()
     vim.notify('tree-sitter CLI not found; run `brew install tree-sitter-cli` to install parsers',
@@ -180,58 +173,13 @@ autocmd('FileType', {
 ---------------------------------------------------------------------------
 -- LSP
 ---------------------------------------------------------------------------
-vim.lsp.config('gopls', {
-  settings = { gopls = { staticcheck = true } },
-  -- Keep gopls out of Bazel's bazel-* output symlinks, which hold whole build
-  -- trees. gopls can't glob them, so list the ones in this workspace's root.
-  before_init = function(_, config)
-    local filters = { '-**/node_modules' } -- gopls's default, which this replaces
-    if config.root_dir then
-      for name, kind in vim.fs.dir(config.root_dir) do
-        if kind == 'link' and name:match('^bazel%-') then table.insert(filters, '-' .. name) end
-      end
-    end
-    config.settings.gopls.directoryFilters = filters
-  end,
-})
-vim.lsp.config('lua_ls', {
-  settings = {
-    Lua = {
-      runtime = { version = 'LuaJIT' },
-      workspace = { checkThirdParty = false, library = { vim.env.VIMRUNTIME } },
-    },
-  },
-})
-vim.lsp.enable({ 'gopls', 'bashls', 'lua_ls', 'yamlls', 'jsonls', 'html', 'cssls', 'starpls' })
-
--- Organize imports, then format: the gopls equivalent of goimports.
-local function go_organize_and_format(client, buf)
-  local params = vim.lsp.util.make_range_params(0, client.offset_encoding)
-  params.context = { only = { 'source.organizeImports' }, diagnostics = {} }
-  local res = client:request_sync('textDocument/codeAction', params, 1000, buf)
-  for _, action in ipairs(res and res.result or {}) do
-    if action.edit then
-      vim.lsp.util.apply_workspace_edit(action.edit, client.offset_encoding)
-    end
-  end
-  vim.lsp.buf.format({ bufnr = buf, id = client.id, async = false, timeout_ms = 1000 })
-end
-
+-- Which servers run, and their settings, are in lua/langs/.
 autocmd('LspAttach', {
   group = augroup('lsp_attach'),
   callback = function(ev)
     local client = assert(vim.lsp.get_client_by_id(ev.data.client_id))
     if client:supports_method('textDocument/completion') then
       vim.lsp.completion.enable(true, client.id, ev.buf, { autotrigger = true })
-    end
-    if client.name == 'gopls' then
-      autocmd('BufWritePre', {
-        group = vim.api.nvim_create_augroup('gopls_format_' .. ev.buf, { clear = true }),
-        buffer = ev.buf,
-        callback = function()
-          pcall(go_organize_and_format, client, ev.buf) -- fail silently, like vim-go
-        end,
-      })
     end
   end,
 })
@@ -347,40 +295,11 @@ autocmd({ 'FocusGained', 'BufEnter' }, {
   end,
 })
 
--- Hard-wrap and spell-check prose. Commit messages get spelling only: git's
--- ftplugin already wraps them at 72.
-autocmd('FileType', {
-  group = augroup('prose'),
-  pattern = { 'text', 'markdown', 'mail', 'rst', 'asciidoc', 'gitcommit' },
-  callback = function(ev)
-    if ev.match ~= 'gitcommit' then vim.bo.textwidth = 79 end
-    vim.opt_local.spell = true
-  end,
-})
-
--- Two-space indentation. (.editorconfig files still take precedence.)
-autocmd('FileType', {
-  group = augroup('two_space'),
-  pattern = {
-    'html', 'htmldjango', 'jinja', 'markdown', 'yaml', 'json', 'jsonc', 'lua', 'css',
-    'javascript', 'javascriptreact', 'typescript', 'typescriptreact', 'toml', 'sh', 'bash',
-  },
-  callback = function()
-    vim.bo.tabstop, vim.bo.softtabstop, vim.bo.shiftwidth = 2, 2, 2
-  end,
-})
-
--- Command-line formatters by filetype, used on save and by <leader>xf.
--- buildifier needs the file's path to tell BUILD files from .bzl files.
-local formatters = {
-  sh = function() return { 'shfmt', '-i', '2', '-s' } end,
-  bzl = function(buf) return { 'buildifier', '-path', vim.api.nvim_buf_get_name(buf) } end,
-}
-
--- Pipe a buffer through its filetype's formatter. Leaves the buffer alone and
--- returns false plus the tool's error on failure (e.g. a syntax error).
+-- Pipe a buffer through its filetype's formatter command (see lua/langs/).
+-- Leaves the buffer alone and returns false plus the tool's error on failure
+-- (e.g. a syntax error).
 local function pipe_format(buf)
-  local cmd = formatters[vim.bo[buf].filetype](buf)
+  local cmd = langs.filetype(vim.bo[buf].filetype).formatter(buf)
   local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
   local res = vim.system(cmd, { stdin = table.concat(lines, '\n') .. '\n', text = true }):wait()
   if res.code ~= 0 then return false, res.stderr end
@@ -394,14 +313,19 @@ local function pipe_format(buf)
   return true
 end
 
--- Format shell scripts and Bazel files on save, if the tool is installed;
--- leave the buffer alone on errors.
+-- Format on save with the filetype's formatter command, if the tool is
+-- installed, or its in-process formatter (gopls for Go). Leave the buffer
+-- alone on errors.
 autocmd('BufWritePre', {
   group = augroup('format_on_save'),
   pattern = '*',
   callback = function(ev)
-    local formatter = formatters[vim.bo[ev.buf].filetype]
-    if formatter and vim.fn.executable(formatter(ev.buf)[1]) == 1 then pipe_format(ev.buf) end
+    local lang = langs.filetype(vim.bo[ev.buf].filetype)
+    if lang.formatter then
+      if vim.fn.executable(lang.formatter(ev.buf)[1]) == 1 then pipe_format(ev.buf) end
+    elseif lang.format then
+      pcall(lang.format, ev.buf) -- fail silently, like vim-go
+    end
   end,
 })
 
@@ -463,23 +387,26 @@ local function yank_path(opts)
   vim.notify('Yanked ' .. text)
 end
 
--- Format the current buffer with the same tools used on save: gopls (imports,
--- then formatting) for Go, shfmt for shell scripts, buildifier for Bazel files,
+-- Format the current buffer with the same tools used on save (see lua/langs/),
 -- otherwise any attached language server that can format.
 local function format_buffer()
   local buf = vim.api.nvim_get_current_buf()
   local ft = vim.bo[buf].filetype
+  local lang = langs.filetype(ft)
   local ok, err
-  if formatters[ft] then
-    local tool = formatters[ft](buf)[1]
+  if lang.formatter then
+    local tool = lang.formatter(buf)[1]
     if vim.fn.executable(tool) == 0 then
       return vim.notify(tool .. ' not found; run `brew install ' .. tool .. '`', vim.log.levels.WARN)
     end
     ok, err = pipe_format(buf)
   else
-    local gopls = vim.lsp.get_clients({ bufnr = buf, name = 'gopls' })[1]
-    if gopls then
-      ok, err = pcall(go_organize_and_format, gopls, buf)
+    if lang.format then
+      ok, err = pcall(lang.format, buf)
+    end
+    -- format returns false when it can't run (e.g. its LSP isn't attached yet).
+    if lang.format and not (ok and err == false) then
+      err = ok and nil or err
     elseif #vim.lsp.get_clients({ bufnr = buf, method = 'textDocument/formatting' }) > 0 then
       ok, err = pcall(vim.lsp.buf.format, { bufnr = buf, async = false, timeout_ms = 2000 })
     else
@@ -695,166 +622,3 @@ map('x', '<leader>xs', ':sort<cr>', { desc = 'Sort lines' })
 map('n', '<leader>xu', 'vip:sort u<cr>', { desc = 'Sort unique lines' })
 map('x', '<leader>xu', ':sort u<cr>', { desc = 'Sort unique lines' })
 map('n', '<leader>xw', strip_trailing_whitespace, { desc = 'Strip whitespace' })
-
----------------------------------------------------------------------------
--- Go (replaces vim-go)
----------------------------------------------------------------------------
-local go = {}
-local go_efm = '%f:%l:%c: %m,%f:%l: %m,%\\s%#%f:%l: %m'
-
--- Run a go command in the current file's directory. Errors go to the quickfix
--- list (with file names made absolute); success just prints a message.
-function go.run(args, title, on_success)
-  local dir = vim.fn.expand('%:p:h')
-  vim.notify(title .. '…')
-  vim.system(args, { cwd = dir, text = true }, vim.schedule_wrap(function(res)
-    local out = (res.stdout or '') .. (res.stderr or '')
-    local lines = vim.split(out, '\n', { trimempty = true })
-    for i, line in ipairs(lines) do
-      lines[i] = line:gsub('([^%s:]+%.go):(%d+)', function(f, n)
-        if f:sub(1, 1) ~= '/' then f = vim.fs.joinpath(dir, (f:gsub('^%./', ''))) end
-        return f .. ':' .. n
-      end)
-    end
-    vim.fn.setqflist({}, ' ', { title = title, lines = lines, efm = go_efm })
-    if res.code == 0 then
-      vim.cmd('cclose')
-      if on_success then on_success() else vim.notify(title .. ': ok') end
-    else
-      vim.cmd('botright copen')
-      vim.cmd('wincmd p')
-    end
-  end))
-end
-
--- Build the package, or compile its tests if this is a _test.go file.
-function go.build()
-  if vim.fn.expand('%:t'):match('_test%.go$') then
-    go.run({ 'go', 'test', '-c', '-o', '/dev/null', '.' }, 'go test -c')
-  else
-    go.run({ 'go', 'build', '-o', '/dev/null', '.' }, 'go build')
-  end
-end
-
-function go.run_in_terminal()
-  local dir = vim.fn.expand('%:p:h')
-  vim.cmd('botright new')
-  vim.fn.jobstart({ 'go', 'run', '.' }, { term = true, cwd = dir })
-  vim.cmd('startinsert')
-end
-
-function go.alternate()
-  local file = vim.fn.expand('%:p')
-  local alt = file:match('_test%.go$') and file:gsub('_test%.go$', '.go')
-    or file:gsub('%.go$', '_test.go')
-  vim.cmd.edit(vim.fn.fnameescape(alt))
-end
-
--- Test the function the cursor is in (Test*, Benchmark*, Example*, Fuzz*).
-function go.test_func()
-  local lnum = vim.fn.search([[^func \(Test\|Benchmark\|Example\|Fuzz\)\w*(]], 'bcnW')
-  if lnum == 0 then return vim.notify('No test function found', vim.log.levels.WARN) end
-  local name = vim.fn.getline(lnum):match('^func ([%w_]+)')
-  if name:match('^Benchmark') then
-    go.run({ 'go', 'test', '-run', '^$', '-bench', '^' .. name .. '$', '.' }, 'go test ' .. name)
-  else
-    go.run({ 'go', 'test', '-run', '^' .. name .. '$', '.' }, 'go test ' .. name)
-  end
-end
-
-local cov_ns = vim.api.nvim_create_namespace('go_coverage')
-
--- Toggle coverage highlighting in the current buffer.
-function go.coverage_toggle()
-  local buf = vim.api.nvim_get_current_buf()
-  if #vim.api.nvim_buf_get_extmarks(buf, cov_ns, 0, -1, { limit = 1 }) > 0 then
-    vim.api.nvim_buf_clear_namespace(buf, cov_ns, 0, -1)
-    return
-  end
-  local name = vim.fn.expand('%:t')
-  local profile = vim.fn.tempname()
-  go.run({ 'go', 'test', '-coverprofile=' .. profile, '.' }, 'go test -cover', function()
-    if not vim.uv.fs_stat(profile) then return vim.notify('No coverage profile (no tests?)') end
-    for line in io.lines(profile) do
-      local file, sl, sc, el, ec, count = line:match('^(.+):(%d+)%.(%d+),(%d+)%.(%d+) %d+ (%d+)$')
-      if file and vim.fs.basename(file) == name then
-        pcall(vim.api.nvim_buf_set_extmark, buf, cov_ns, sl - 1, sc - 1, {
-          end_row = el - 1,
-          end_col = ec - 1,
-          hl_group = tonumber(count) > 0 and 'GoCoverageCovered' or 'GoCoverageUncovered',
-          priority = 200,
-          strict = false,
-        })
-      end
-    end
-    os.remove(profile)
-  end)
-end
-
--- Open the HTML coverage report in the browser.
-function go.coverage_browser()
-  local profile = vim.fn.tempname()
-  go.run({ 'go', 'test', '-coverprofile=' .. profile, '.' }, 'go test -cover', function()
-    vim.system({ 'go', 'tool', 'cover', '-html=' .. profile })
-  end)
-end
-
-autocmd('FileType', {
-  group = augroup('go_setup'),
-  pattern = 'go',
-  callback = function(ev)
-    vim.bo.tabstop, vim.bo.softtabstop, vim.bo.shiftwidth = 2, 2, 2
-    vim.bo.expandtab = false
-    vim.bo.formatoptions = 'rq'
-    vim.opt_local.list = false
-
-    local function lmap(lhs, rhs, desc)
-      map('n', '<localleader>' .. lhs, rhs, { buffer = ev.buf, desc = desc })
-    end
-
-    wk.add({
-      buffer = ev.buf,
-      { '<localleader>b', group = 'build' },
-      { '<localleader>f', group = 'files' },
-      { '<localleader>g', group = 'definitions' },
-      { '<localleader>l', group = 'lint' },
-      { '<localleader>r', group = 'refactor' },
-      { '<localleader>s', group = 'search' },
-      { '<localleader>t', group = 'test' },
-    })
-
-    -- Build: b
-    lmap('bb', go.build, 'Go: build / compile tests')
-    lmap('bg', function() go.run({ 'go', 'generate', '.' }, 'go generate') end, 'Go: generate')
-    lmap('br', go.run_in_terminal, 'Go: run')
-
-    -- Files: f
-    lmap('fa', go.alternate, 'Go: alternate file')
-
-    -- Definitions: g
-    lmap('gb', '<C-t>', 'Go: back from definition')
-    lmap('gc', fzf.lsp_incoming_calls, 'Go: callers')
-    lmap('gd', '<C-]>', 'Go: definition')
-    lmap('gi', vim.lsp.buf.hover, 'Go: describe')
-    lmap('gr', fzf.lsp_references, 'Go: references')
-    lmap('gs', '<cmd>tags<cr>', 'Go: definition stack')
-
-    -- Refactor: r
-    lmap('ri', vim.lsp.buf.code_action, 'Go: code actions (implement interface, …)')
-    lmap('rr', vim.lsp.buf.rename, 'Go: rename')
-
-    -- Search: s
-    lmap('sd', fzf.lsp_document_symbols, 'Go: declarations in file')
-    lmap('sD', fzf.lsp_live_workspace_symbols, 'Go: declarations in workspace')
-
-    -- Testing: t
-    lmap('tt', function() go.run({ 'go', 'test', '.' }, 'go test') end, 'Go: test package')
-    lmap('tf', go.test_func, 'Go: test function')
-    lmap('tc', go.coverage_toggle, 'Go: toggle coverage')
-    lmap('tb', go.coverage_browser, 'Go: coverage in browser')
-
-    -- Linting: l (gopls runs vet and staticcheck continuously)
-    lmap('ll', fzf.diagnostics_document, 'Go: file diagnostics')
-    lmap('lv', fzf.diagnostics_workspace, 'Go: workspace diagnostics')
-  end,
-})

@@ -1,0 +1,4 @@
+-- Jsonnet.
+return {
+  parsers = { 'jsonnet' },
+}
