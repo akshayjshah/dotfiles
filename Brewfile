@@ -28,8 +28,8 @@ brew "lazygit"                   # Terminal interface for staging, committing, r
 brew "lua-language-server"       # Lua language server for Neovim
 brew "make"                      # GNU Make 4.x, installed as gmake; macOS ships 3.81
 brew "mas"                       # Mac App Store command-line tool; needed for the mas entries below
-brew "node"                      # Node.js runtime
 brew "neovim"                    # Editor
+brew "node"                      # Node.js runtime
 brew "nushell"                   # Shell where commands pass structured data
 brew "ripgrep"                   # Fast recursive grep that respects .gitignore
 brew "scc"                       # Counts lines of code, with complexity and cost estimates
@@ -37,13 +37,13 @@ brew "sd"                        # Simpler find-and-replace than sed
 brew "shellcheck"                # Linter for shell scripts
 brew "shfmt"                     # Formatter for shell scripts
 brew "sqlite"                    # SQLite command line; newer than the system version
-brew "withered-magic/brew/starpls" # Starlark language server for Neovim (Bazel files)
 brew "starship"                  # Fast prompt that works in any shell
 brew "television"                # Fuzzy finder in the terminal with preview panes
 brew "tree"                      # Shows directory trees
 brew "tree-sitter-cli"           # Builds Tree-sitter parsers; nvim-treesitter needs it
 brew "uv"                        # Python versions, virtualenvs, packages and tools
 brew "vscode-langservers-extracted" # HTML, CSS and JSON language servers for Neovim
+brew "withered-magic/brew/starpls" # Starlark language server for Neovim (Bazel files)
 brew "wrangler"                  # Cloudflare Workers command-line tool
 brew "yaml-language-server"      # YAML language server for Neovim
 brew "yazi"                      # Fast terminal file manager with previews
@@ -54,17 +54,20 @@ brew "zsh"                       # Z shell; newer than the system version
 # GUI apps update themselves, so `brew upgrade` skips them unless run with --greedy.
 cask "1password"                 # Password manager
 cask "claude"                    # Claude desktop app
-cask "ghostty"                   # GPU-accelerated terminal with native macOS UI
-cask "google-chrome"             # Web browser
-cask "obsidian"                  # Markdown notes on top of a local folder
-cask "orbstack"                  # Fast Docker and Linux VM runtime for macOS; includes docker, buildx, compose
-cask "rex-app"                   # Terminal multiplexer from Superlogical (Mitchell Hashimoto)
-cask "slack"                     # Team chat
-cask "spotify"                   # Music streaming
 cask "claude-code"               # Claude Code, Anthropic's AI coding assistant for the terminal
+cask "dropbox"                   # Client for Dropbox
 cask "font-cascadia-code"        # Microsoft's monospaced coding font with ligatures
 cask "font-fira-code"            # Monospaced coding font with ligatures
 cask "font-powerline-symbols"    # Separator and status-line glyphs for Powerline-style prompts
+cask "ghostty"                   # GPU-accelerated terminal with native macOS UI
+cask "google-chrome"             # Web browser
+cask "ladybird"                  # Web browser
+cask "obsidian"                  # Markdown notes on top of a local folder
+cask "orbstack"                  # Fast Docker and Linux VM runtime for macOS; includes docker, buildx, compose
+cask "raycast"                   # MacOS launcher and window manager
+cask "rex-app"                   # Terminal multiplexer from Superlogical (Mitchell Hashimoto)
+cask "slack"                     # Team chat
+cask "spotify"                   # Music streaming
 
 # Mac App Store (sign in through the App Store app first)
 mas "Tailscale", id: 1475387142  # WireGuard-based mesh VPN
