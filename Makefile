@@ -14,7 +14,7 @@ endif
 
 export GOPATH := $(HOME)
 # Bootstrap with Homebrew's Go, but this controls the toolchain afterwards. Bump by hand.
-export GOTOOLCHAIN := go1.27.4+auto
+export GOTOOLCHAIN := go1.27.5+auto
 export HOMEBREW_BUNDLE_FILE := $(HOME)/Brewfile
 export PATH := /opt/homebrew/bin:$(HOME)/.cargo/bin:$(PATH)
 
