@@ -20,6 +20,8 @@
 !.config/nvim/lua/langs/
 !.config/nvim/lua/langs/*.lua
 !.config/nvim/nvim-pack-lock.json
+!.config/rumdl/
+!.config/rumdl/rumdl.toml
 !.en_us.utf-8.add
 !.gitconfig
 !.gitignore

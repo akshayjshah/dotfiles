@@ -1,0 +1,6 @@
+# Global rumdl settings, used only where a project has no rumdl config of its
+# own.
+[MD013]
+# Wrap at 79 columns to match textwidth in Neovim.
+line-length = 79
+reflow = true

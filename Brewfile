@@ -32,6 +32,7 @@ brew "neovim"                    # Editor
 brew "node"                      # Node.js runtime
 brew "nushell"                   # Shell where commands pass structured data
 brew "ripgrep"                   # Fast recursive grep that respects .gitignore
+brew "rumdl"                     # Linter and formatter for Markdown files
 brew "scc"                       # Counts lines of code, with complexity and cost estimates
 brew "sd"                        # Simpler find-and-replace than sed
 brew "shellcheck"                # Linter for shell scripts

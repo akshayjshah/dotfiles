@@ -1,7 +1,7 @@
 -- Built-in vim.pack requires Neovim 0.12+.
 -- Depends on external tools: gopls, bash-language-server, lua-language-server,
 -- yaml-language-server, vscode-langservers-extracted, starpls, tree-sitter-cli,
--- ripgrep, fd, fzf, buildifier, shellcheck, and shfmt.
+-- ripgrep, fd, fzf, buildifier, shellcheck, shfmt, and rumdl.
 
 local map = vim.keymap.set
 local augroup = function(name) return vim.api.nvim_create_augroup(name, { clear = true }) end
