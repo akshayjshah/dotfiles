@@ -31,6 +31,7 @@ brew "mas"                       # Mac App Store command-line tool; needed for t
 brew "neovim"                    # Editor
 brew "node"                      # Node.js runtime
 brew "nushell"                   # Shell where commands pass structured data
+brew "quint"                     # Formal verification tool
 brew "ripgrep"                   # Fast recursive grep that respects .gitignore
 brew "rumdl"                     # Linter and formatter for Markdown files
 brew "scc"                       # Counts lines of code, with complexity and cost estimates
